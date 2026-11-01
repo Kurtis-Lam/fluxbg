@@ -2,10 +2,8 @@ package com.me.fluxbg
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.text.SpannableString
@@ -22,14 +20,15 @@ import android.widget.TextView
 import java.io.File
 
 /**
- * Home screen: "My library" of every stored image and video, switched with the Images / Videos
- * buttons. Tap one to edit and apply it, hold to delete, or add a new static or dynamic wallpaper.
+ * Home screen: "My library" with three tabs. Sets are saved groups of photos and videos that can
+ * be applied and switched at any time; Images and Videos hold the single wallpapers.
  */
 class MainActivity : Activity() {
 
     private val reqPickVideo = 1
     private val reqPickImage = 2
     private val reqEdit = 3
+    private val reqSet = 4
 
     private lateinit var ui: Ui
     private lateinit var addBtn: TextView
@@ -37,7 +36,7 @@ class MainActivity : Activity() {
     private lateinit var grid: LinearLayout
     private lateinit var tabViews: List<TextView>
     private var importing = false
-    private var tab = 0 // 0 = images, 1 = videos
+    private var tab = 1 // 0 = sets, 1 = images, 2 = videos
     private var tabChosen = false
 
     override fun onCreate(b: Bundle?) {
@@ -79,8 +78,8 @@ class MainActivity : Activity() {
             background = ui.rounded(Ui.CARD, 16)
             setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4))
         }
-        tabViews = listOf("Images", "Videos").mapIndexed { i, n ->
-            ui.label(n, 14f, Ui.MUTED, true).apply {
+        tabViews = listOf("Sets", "Images", "Videos").mapIndexed { i, n ->
+            ui.label(n, 13f, Ui.MUTED, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, ui.dp(11), 0, ui.dp(11))
                 setOnClickListener {
@@ -92,7 +91,7 @@ class MainActivity : Activity() {
         }
         col.addView(seg, ui.lp(-1, -2, 12))
 
-        hint = ui.label("Tap one to edit and apply it  ·  Hold to delete", 12f, Ui.MUTED)
+        hint = ui.label("", 12f, Ui.MUTED)
         col.addView(hint, ui.lp(-2, -2, 10))
 
         grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -104,7 +103,12 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (!tabChosen) {
-            tab = if (Store.images(this).isEmpty() && Store.library(this).isNotEmpty()) 1 else 0
+            tab = when {
+                Sets.all(this).isNotEmpty() -> 0
+                Store.images(this).isNotEmpty() -> 1
+                Store.library(this).isNotEmpty() -> 2
+                else -> 1
+            }
             tabChosen = true
         }
         refresh()
@@ -114,25 +118,36 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         grid.removeAllViews()
+        val sets = Sets.all(this)
         val images = Store.images(this)
         val videos = Store.library(this)
-        val files = if (tab == 0) images else videos
 
-        val counts = listOf(images.size, videos.size)
-        val names = listOf("Images", "Videos")
+        val counts = listOf(sets.size, images.size, videos.size)
+        val names = listOf("Sets", "Images", "Videos")
         tabViews.forEachIndexed { i, v ->
             val on = i == tab
             v.text = "${names[i]}  ·  ${counts[i]}"
             v.setTextColor(if (on) Ui.DARK else Ui.MUTED)
             v.background = if (on) ui.gradient(12) else null
         }
-        hint.visibility = if (files.isEmpty()) View.GONE else View.VISIBLE
+        hint.text = if (tab == 0) {
+            "Tap to edit  ·  Apply to switch anytime  ·  Hold to delete"
+        } else {
+            "Tap one to edit and apply it  ·  Hold to delete"
+        }
+        hint.visibility = if (counts[tab] == 0) View.GONE else View.VISIBLE
 
-        if (files.isEmpty()) {
+        if (counts[tab] == 0) {
             grid.addView(emptyCard(), ui.lp(-1, ui.dp(200)))
             return
         }
 
+        if (tab == 0) {
+            sets.forEachIndexed { i, s -> grid.addView(setCard(s), ui.lp(-1, -2, if (i == 0) 0 else 12)) }
+            return
+        }
+
+        val files = if (tab == 1) images else videos
         val dm = resources.displayMetrics
         val gap = ui.dp(12)
         val w = (dm.widthPixels - ui.dp(40) - gap) / 2
@@ -152,7 +167,26 @@ class MainActivity : Activity() {
     }
 
     private fun emptyCard(): View {
-        val images = tab == 0
+        val head: String
+        val sub: String
+        val action: () -> Unit
+        when (tab) {
+            0 -> {
+                head = "Create your first set"
+                sub = "Group photos and videos into a playlist,\nthen switch between sets anytime"
+                action = { showNewSetDialog() }
+            }
+            1 -> {
+                head = "Add your first image"
+                sub = "Upload a photo from your gallery,\nthen crop it and set it"
+                action = { pickImage() }
+            }
+            else -> {
+                head = "Add your first video"
+                sub = "Pick a clip from your gallery,\nthen crop and trim it"
+                action = { pickVideo() }
+            }
+        }
         val empty = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -161,17 +195,68 @@ class MainActivity : Activity() {
                 cornerRadius = ui.dp(20).toFloat()
                 setStroke(ui.dp(2), Color.parseColor("#2C3646"), ui.dp(8).toFloat(), ui.dp(6).toFloat())
             })
-            setOnClickListener { if (images) pickImage() else pickVideo() }
+            setOnClickListener { action() }
         }
         empty.addView(ui.label("+", 44f, Ui.A, true).apply { gravity = Gravity.CENTER })
-        empty.addView(ui.label(if (images) "Add your first image" else "Add your first video", 18f, Ui.TEXT, true).apply { gravity = Gravity.CENTER })
-        empty.addView(ui.label(
-            if (images) "Upload a photo from your gallery,\nthen crop it and set it" else "Pick a clip from your gallery,\nthen crop and trim it",
-            13f, Ui.MUTED
-        ).apply {
+        empty.addView(ui.label(head, 18f, Ui.TEXT, true).apply { gravity = Gravity.CENTER })
+        empty.addView(ui.label(sub, 13f, Ui.MUTED).apply {
             gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, 0)
         })
         return empty
+    }
+
+    private fun setCard(s: WallSet): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12))
+            background = ui.ripple(ui.rounded(Ui.CARD, 18))
+            setOnClickListener { openSet(s.id, null) }
+            setOnLongClickListener { confirmDeleteSet(s); true }
+        }
+
+        val first = s.items.firstOrNull { File(filesDir, it.file).exists() }?.file
+        val thumb = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = ui.rounded(Ui.CARD2, 14)
+            clipToOutline = true
+            tag = first
+        }
+        row.addView(thumb, LinearLayout.LayoutParams(ui.dp(64), ui.dp(88)))
+        if (first != null) {
+            Thumbs.load(this, first) { bmp, _ ->
+                if (thumb.tag == first && bmp != null) thumb.setImageBitmap(bmp)
+            }
+        }
+
+        val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        mid.addView(ui.label(s.name, 16f, Ui.TEXT, true).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        val count = if (s.items.size == 1) "1 item" else "${s.items.size} items"
+        val order = if (s.random) "Random" else "In order"
+        mid.addView(ui.label("${Kind.title(s.kind)}  ·  $count  ·  $order", 12f, Ui.MUTED), ui.lp(-2, -2, 3))
+        val used = Store.slotsUsingSet(this, s.id)
+        if (used.isNotEmpty()) {
+            val names = used.joinToString(" · ") { if (it == Slot.HOME) "HOME" else "LOCK" }
+            mid.addView(ui.label("Playing on $names", 11f, Ui.A, true), ui.lp(-2, -2, 6))
+        }
+        row.addView(mid, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = ui.dp(14) })
+
+        val apply = ui.label("Apply", 14f, Ui.DARK, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(10))
+            background = ui.ripple(ui.gradient(14))
+            setOnClickListener {
+                Applier.applySet(this@MainActivity, s) { msg ->
+                    if (msg != null) ui.snack(this@MainActivity, msg)
+                    refresh()
+                }
+            }
+        }
+        row.addView(apply, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(10) })
+        return row
     }
 
     private fun card(file: String, w: Int, h: Int): View {
@@ -226,23 +311,48 @@ class MainActivity : Activity() {
     }
 
     private fun openEditor(file: String) {
-        tab = if (Store.isImage(file)) 0 else 1
+        tab = if (Store.isImage(file)) 1 else 2
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(this, EditorActivity::class.java).putExtra(EditorActivity.EXTRA_FILE, file), reqEdit)
+    }
+
+    private fun openSet(id: String?, kind: String?) {
+        tab = 0
+        val i = Intent(this, SetEditorActivity::class.java)
+        if (id != null) i.putExtra(SetEditorActivity.EXTRA_ID, id)
+        if (kind != null) i.putExtra(SetEditorActivity.EXTRA_KIND, kind)
+        @Suppress("DEPRECATION")
+        startActivityForResult(i, reqSet)
     }
 
     private fun confirmDelete(file: String) {
         val image = Store.isImage(file)
         val kind = if (image) "image" else "video"
         val used = Store.slotsUsing(this, file)
-        val msg = if (used.isEmpty()) "This removes the $kind from the app."
+        var msg = if (used.isEmpty()) "This removes the $kind from the app."
         else "This $kind is set as your ${used.joinToString(" and ") { if (it == Slot.HOME) "home screen" else "lock screen" }} " +
             "wallpaper. Deleting it removes it from the app; the wallpaper your phone is showing stays until you change it."
+        val inSets = Sets.containing(this, file)
+        if (inSets > 0) msg += "\n\nIt will also be removed from ${if (inSets == 1) "1 set" else "$inSets sets"}."
         FluxDialog(this).icon("🗑").title("Delete $kind?").message(msg)
             .button("Cancel", FluxDialog.SECONDARY)
             .button("Delete", FluxDialog.DANGER) {
                 Thumbs.forget(file)
                 Store.delete(this, file)
+                refresh()
+            }
+            .show()
+    }
+
+    private fun confirmDeleteSet(s: WallSet) {
+        val used = Store.slotsUsingSet(this, s.id)
+        val msg = if (used.isEmpty()) "The photos and videos stay in your library."
+        else "This set is playing on your ${used.joinToString(" and ") { if (it == Slot.HOME) "home screen" else "lock screen" }}. " +
+            "The photos and videos stay in your library, but the wallpaper stops changing."
+        FluxDialog(this).icon("🗑").title("Delete set?").message(msg)
+            .button("Cancel", FluxDialog.SECONDARY)
+            .button("Delete", FluxDialog.DANGER) {
+                Sets.delete(this, s.id)
                 refresh()
             }
             .show()
@@ -255,6 +365,16 @@ class MainActivity : Activity() {
         FluxDialog(this).icon("+").title("Add wallpaper").message("What kind of wallpaper do you want to add?")
             .option("🖼", "Static", "Upload an image from your gallery") { pickImage() }
             .option("🎬", "Dynamic", "Pick a video to play as a live wallpaper") { pickVideo() }
+            .option("🗂", "Set", "Group photos and videos into a playlist") { showNewSetDialog() }
+            .button("Cancel", FluxDialog.SECONDARY)
+            .show()
+    }
+
+    private fun showNewSetDialog() {
+        FluxDialog(this).icon("🗂").title("New set").message("Choose what the set can hold.")
+            .option("🖼", "Static set", "Photos only, shown one after another") { openSet(null, Kind.STATIC) }
+            .option("🎬", "Dynamic set", "Videos only, played one after another") { openSet(null, Kind.DYNAMIC) }
+            .option("✨", "Fusion set", "Photos and videos mixed together") { openSet(null, Kind.FUSION) }
             .button("Cancel", FluxDialog.SECONDARY)
             .show()
     }
@@ -276,7 +396,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == reqEdit) {
+        if (requestCode == reqEdit || requestCode == reqSet) {
             val msg = data?.getStringExtra(EditorActivity.EXTRA_MSG)
             if (resultCode == RESULT_OK && msg != null) ui.snack(this, msg)
             return
@@ -291,26 +411,11 @@ class MainActivity : Activity() {
         importing = true
         addBtn.text = if (image) "Importing image…" else "Importing video…"
         Thread {
-            val stamp = System.currentTimeMillis()
-            val name = if (image) "img_$stamp.jpg" else "wall_$stamp.mp4"
-            val part = "$name.part"
-            var ok = try {
-                contentResolver.openInputStream(uri)?.use { i ->
-                    openFileOutput(part, MODE_PRIVATE).use { o -> i.copyTo(o) }
-                } != null
-            } catch (_: Exception) {
-                false
-            }
-            if (ok) ok = File(filesDir, part).renameTo(File(filesDir, name))
-            if (ok) ok = if (image) readableImage(name) else readableVideo(name)
-            if (!ok) {
-                File(filesDir, part).delete()
-                File(filesDir, name).delete()
-            }
+            val name = Importer.copyIn(this, uri, image)
             runOnUiThread {
                 importing = false
                 addBtn.text = "+  Add wallpaper"
-                if (ok) {
+                if (name != null) {
                     openEditor(name)
                 } else {
                     FluxDialog.info(
@@ -320,25 +425,5 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
-    }
-
-    private fun readableImage(name: String): Boolean {
-        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(File(filesDir, name).absolutePath, o)
-        return o.outWidth > 0 && o.outHeight > 0
-    }
-
-    private fun readableVideo(name: String): Boolean {
-        val r = MediaMetadataRetriever()
-        return try {
-            r.setDataSource(File(filesDir, name).absolutePath)
-            val d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            val w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-            d > 0L && w > 0
-        } catch (_: Exception) {
-            false
-        } finally {
-            try { r.release() } catch (_: Exception) {}
-        }
     }
 }
