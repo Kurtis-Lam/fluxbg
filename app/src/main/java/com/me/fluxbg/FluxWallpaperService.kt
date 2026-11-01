@@ -11,20 +11,20 @@ class FluxWallpaperService : WallpaperService() {
     inner class FluxEngine : Engine() {
         private val renderer = VideoRenderer(applicationContext)
 
-        private fun resolve(): Config? {
+        private fun resolve(): Plan? {
             var slot = Slot.HOME
             if (Build.VERSION.SDK_INT >= 34) {
                 val f = wallpaperFlags
                 val lockOnly = (f and WallpaperManager.FLAG_LOCK) != 0 && (f and WallpaperManager.FLAG_SYSTEM) == 0
                 if (lockOnly) slot = Slot.LOCK
             }
-            return Store.load(applicationContext, slot) ?: Store.load(applicationContext, Slot.HOME)
+            return Store.plan(applicationContext, slot) ?: Store.plan(applicationContext, Slot.HOME)
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             super.onSurfaceChanged(holder, format, width, height)
             renderer.setSurface(holder.surface, width, height)
-            renderer.setConfig(resolve())
+            renderer.setPlan(resolve())
         }
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
@@ -33,7 +33,7 @@ class FluxWallpaperService : WallpaperService() {
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
-            if (visible) renderer.setConfig(resolve())
+            if (visible) renderer.setPlan(resolve())
             renderer.setVisible(visible)
         }
 
