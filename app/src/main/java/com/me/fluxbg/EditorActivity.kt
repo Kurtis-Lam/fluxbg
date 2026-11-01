@@ -42,6 +42,7 @@ class EditorActivity : Activity(), TextureView.SurfaceTextureListener {
     companion object {
         const val EXTRA_FILE = "file"
         const val EXTRA_MSG = "msg"
+        const val EXTRA_EDIT_ONLY = "edit_only"
         private const val REQ_STORAGE = 7
         private const val RES_OK = 1
         private const val RES_UNVERIFIED = 2
@@ -55,6 +56,7 @@ class EditorActivity : Activity(), TextureView.SurfaceTextureListener {
 
     private lateinit var file: String
     private var isImage = false
+    private var editOnly = false
     private var ready = false
     private var busy = false
     private var target = Target.HOME
@@ -158,6 +160,7 @@ class EditorActivity : Activity(), TextureView.SurfaceTextureListener {
         }
         file = f
         isImage = Store.isImage(f)
+        editOnly = intent.getBooleanExtra(EXTRA_EDIT_ONLY, false)
         ui = Ui(this)
         window.statusBarColor = Ui.BG
         window.navigationBarColor = Ui.BG
@@ -234,7 +237,7 @@ class EditorActivity : Activity(), TextureView.SurfaceTextureListener {
         }
         root.addView(col, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val back = ui.label("‹  My library", 15f, Ui.A, true).apply {
+        val back = ui.label(if (editOnly) "‹  Back to set" else "‹  My library", 15f, Ui.A, true).apply {
             setPadding(0, ui.dp(8), ui.dp(16), ui.dp(8))
             setOnClickListener { finish() }
         }
@@ -327,7 +330,8 @@ class EditorActivity : Activity(), TextureView.SurfaceTextureListener {
         if (isImage) videoOnly.forEach { it.visibility = View.GONE }
 
         // Target selector
-        col.addView(ui.label("Apply to", 13f, Ui.MUTED, true), ui.lp(-2, -2, 20))
+        val applyLabel = ui.label("Apply to", 13f, Ui.MUTED, true)
+        col.addView(applyLabel, ui.lp(-2, -2, 20))
         val seg = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             background = ui.rounded(Ui.CARD, 16)
@@ -342,6 +346,7 @@ class EditorActivity : Activity(), TextureView.SurfaceTextureListener {
             }.also { seg.addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
         }
         col.addView(seg, ui.lp(-1, -2, 8))
+        if (editOnly) listOf<View>(applyLabel, seg).forEach { it.visibility = View.GONE }
 
         // Actions
         primaryBtn = ui.button("", true).apply { setOnClickListener { onPrimary() } }
@@ -361,6 +366,11 @@ class EditorActivity : Activity(), TextureView.SurfaceTextureListener {
         val a = if (busy) 0.6f else 1f
         primaryBtn.alpha = a
         secondaryBtn.alpha = a
+        if (editOnly) {
+            primaryBtn.text = if (isImage) "Save crop" else "Save crop and trim"
+            secondaryBtn.visibility = View.GONE
+            return
+        }
         if (busy) {
             primaryBtn.text = "Applying…"
             return
@@ -407,6 +417,11 @@ class EditorActivity : Activity(), TextureView.SurfaceTextureListener {
 
     private fun onPrimary() {
         if (busy) return
+        if (editOnly) {
+            Store.saveVideo(this, file, currentConfig())
+            finishHome("Saved")
+            return
+        }
         if (isImage) {
             confirmApply(targetNames(), null) { applyImage() }
             return
