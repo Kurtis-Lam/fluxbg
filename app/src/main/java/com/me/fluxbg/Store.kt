@@ -20,6 +20,12 @@ data class Config(
     val rev: Long
 )
 
+/** One playable item of a plan: a stored file with its crop and trim, how long a photo shows, how fast a video plays. */
+data class Entry(val cfg: Config, val image: Boolean, val holdMs: Long, val speed: Float)
+
+/** What the wallpaper service plays: one or more entries, in order or shuffled. */
+data class Plan(val entries: List<Entry>, val random: Boolean, val rev: Long)
+
 object Store {
     private val KEYS = listOf("file", "start", "end", "cl", "ct", "cr", "cb", "rev")
 
@@ -61,6 +67,7 @@ object Store {
     fun save(c: Context, slot: String, cfg: Config) {
         val e = sp(c).edit()
         e.remove("${slot}_img")
+        e.remove("${slot}_set")
         e.putString("${slot}_file", cfg.file)
         write(e, slot, cfg)
         e.apply()
@@ -70,8 +77,53 @@ object Store {
     fun saveImage(c: Context, slot: String, file: String) {
         val e = sp(c).edit()
         KEYS.forEach { e.remove("${slot}_$it") }
+        e.remove("${slot}_set")
         e.putString("${slot}_img", file)
         e.apply()
+    }
+
+    /** Records a saved set as the wallpaper of a screen; replaces any single video or image recorded there. */
+    fun applySet(c: Context, slot: String, id: String) {
+        val e = sp(c).edit()
+        KEYS.forEach { e.remove("${slot}_$it") }
+        e.remove("${slot}_img")
+        e.putString("${slot}_set", id)
+        e.apply()
+    }
+
+    fun clearSet(c: Context, id: String) {
+        val p = sp(c)
+        val e = p.edit()
+        for (slot in listOf(Slot.HOME, Slot.LOCK)) {
+            if (p.getString("${slot}_set", null) == id) e.remove("${slot}_set")
+        }
+        e.apply()
+    }
+
+    fun slotsUsingSet(c: Context, id: String): List<String> {
+        val p = sp(c)
+        return listOf(Slot.HOME, Slot.LOCK).filter { p.getString("${it}_set", null) == id }
+    }
+
+    /** What the wallpaper service should play for a screen, or null when nothing playable is recorded. */
+    fun plan(c: Context, slot: String): Plan? {
+        val setId = sp(c).getString("${slot}_set", null)
+        if (setId != null) return planOf(c, Sets.get(c, setId))
+        val cfg = load(c, slot) ?: return null
+        return Plan(listOf(Entry(cfg, false, 0L, 1f)), false, cfg.rev)
+    }
+
+    fun planOf(c: Context, s: WallSet?): Plan? {
+        if (s == null) return null
+        val entries = ArrayList<Entry>()
+        var rev = s.rev
+        for (item in s.items) {
+            if (!File(c.filesDir, item.file).exists()) continue
+            val cfg = loadVideo(c, item.file) ?: Config(item.file, 0L, 0L, 0f, 0f, 1f, 1f, 0L)
+            rev = rev * 31 + cfg.rev
+            entries.add(Entry(cfg, isImage(item.file), item.sec * 1000L, item.speed))
+        }
+        return if (entries.isEmpty()) null else Plan(entries, s.random, rev)
     }
 
     fun slotsUsing(c: Context, file: String): List<String> {
@@ -124,6 +176,7 @@ object Store {
         e.apply()
         File(c.filesDir, file).delete()
         File(c.cacheDir, "thumb_$file.jpg").delete()
+        Sets.removeFile(c, file)
     }
 
     /**
