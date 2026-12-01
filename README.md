@@ -1,103 +1,158 @@
 # fluxbg
 
-An Android wallpaper app designed for Huawei phones. Add a static image or a dynamic video from your gallery, crop it, trim videos on a video-editor style timeline, and use it as your home screen and/or lock screen wallpaper.
+**Your wallpaper. Your screen. Your choice.**
 
-Designed for Huawei phones (EMUI 8+ and HarmonyOS versions that run Android APKs, such as HarmonyOS 2 to 4.x). It targets Android 8.0+ (API 26) and works on all Huawei phone lines: Pura, Mate, nova, P, Y and the foldables. It should also work on other Android devices.
+fluxbg is an Android wallpaper application designed primarily for Huawei phones, allowing you to turn your own images and videos into personalized home screen and lock screen wallpapers.
+
+Crop images to fit your screen, trim videos using an editor-style timeline, preview loops and apply wallpapers to the screen you choose.
+
+Designed for Huawei devices running EMUI 8+ and Android-based HarmonyOS versions, fluxbg is also intended to work on other Android devices.
+
+---
 
 ## Features
 
-- Home screen is **My library**, with **Images** and **Videos** buttons to switch between everything you have added
-- **Add wallpaper** asks for **Static** (upload an image) or **Dynamic** (pick a video), then goes straight to the editor
-- Crop with a fixed-aspect window matched to your screen: drag the sides or corners to resize, drag inside to move, or pinch
-- Trim videos with a timeline bar: thumbnail strip, draggable in/out handles and a scrub playhead; long videos show 10 seconds at a time and the timeline scrolls sideways
-- Preview playback that loops only the trimmed range
-- Separate settings for the home screen, the lock screen, or both
-- Applying always asks before overwriting your current wallpaper, then returns you to the library
-- Static images are set directly, with no system preview
-- Lock screen option that sets the frame at the playhead (or the cropped image), checks that the phone really changed it, and falls back to the system Set as sheet
-- Asks for storage access when the fallback needs it (Android 9 and older)
-- App-styled pop-ups for every confirmation and message
-- Crop is adapted automatically to each screen's aspect ratio, including foldables
-- Muted, GPU-rendered playback that pauses when the screen is off to save battery
+- **Static wallpapers** — Select images from your gallery and customize their framing.
+- **Dynamic wallpapers** — Use videos as live wallpapers.
+- **Image cropping** — Resize and position the crop window with drag and pinch gestures.
+- **Video trimming** — Select your preferred start and end points using a timeline.
+- **Loop preview** — Preview the trimmed video range before applying it.
+- **Home & lock screen** — Choose where your wallpaper is applied.
+- **Still lock screen wallpapers** — Use a selected video frame as a static lock screen image.
+- **Screen-adaptive cropping** — Automatically adapts the crop layout to different screen ratios.
+- **Foldable support** — Accommodates a range of screen proportions.
+- **Video playback optimization** — GPU-rendered playback with screen-off pause behavior.
+- **Private media storage** — Selected images and videos are stored in the application's private storage.
 
-## Get the APK
+---
 
-There are two ways to get the app:
+## Screenshots
 
-1. **Download a prebuilt APK** from the [`apks/`](apks/) folder in this repo. This is the quickest option, but the prebuilt APKs are not rebuilt on every commit, so they **might not include the latest updates**.
-2. **Build it yourself** from the source (see [Build](#build) below). This is the way to get the latest code changes.
+Screenshots and demonstrations can be added here to showcase the library, editor, timeline and wallpaper preview.
 
-## Build
+---
 
-Requirements: Android Studio, JDK 17 or newer, Android SDK Platform 34.
+## Compatibility
 
-1. Clone the repo and open it in Android Studio.
-2. Let Gradle sync.
-3. Choose **Build > Build APK(s)**.
-4. The APK is at `app/build/outputs/apk/debug/app-debug.apk`.
+| Platform | Support |
+|---|---|
+| Android | Android 8.0+ (API 26) |
+| Huawei EMUI | EMUI 8+ |
+| HarmonyOS | Android-based HarmonyOS versions, including HarmonyOS 2–4.x |
+| Huawei Pura | Supported |
+| Huawei Mate | Supported |
+| Huawei nova | Supported |
+| Huawei P / Y | Supported |
+| Huawei foldables | Supported, subject to system compatibility |
+| Other Android devices | Intended to work, compatibility may vary |
+| HarmonyOS NEXT (5+) | Not supported |
 
-If the Kotlin compiler daemon crashes, add this to `gradle.properties`:
+---
 
+## Getting the APK
+
+You can install fluxbg using a prebuilt APK or build it yourself from source.
+
+### Prebuilt APK
+
+1. Open the repository.
+2. Navigate to the `apks/` folder.
+3. Download the available APK.
+4. Install it on your compatible Android device.
+
+Prebuilt APKs may not reflect the latest source code.
+
+### Build from source
+
+Requirements:
+
+- Android Studio
+- JDK 17 or newer
+- Android SDK Platform 34
+
+1. Clone the repository.
+2. Open the project in Android Studio.
+3. Allow Gradle to sync.
+4. Select **Build → Build APK(s)**.
+
+The generated APK is located at:
+
+```text
+app/build/outputs/apk/debug/app-debug.apk
 ```
-kotlin.compiler.execution.strategy=in-process
-org.gradle.jvmargs=-Xmx2048m
-```
 
-Keep the project outside cloud-synced folders (Synology Drive, iCloud, Dropbox), which can lock build files.
+---
 
 ## Usage
 
-1. Install the APK (downloaded from `apks/` or built yourself) and open **fluxbg**.
-2. Tap **Add wallpaper** and choose **Static** to upload an image or **Dynamic** to pick a video. Or open **My library**, use **Images** / **Videos** to switch, and tap an item you added earlier. Hold an item to delete it.
-3. In the editor, drag the sides or corners of the crop window (or pinch) to frame the shot, and drag inside it to move it.
-4. For videos, drag the handles on the timeline to set the in and out points, tap the bar to seek, and swipe the timeline to scroll through long clips. Tap the play button to preview the loop.
-5. Under **Apply to**, choose **Home screen**, **Lock screen** or **Both**, then tap the main button. fluxbg warns that it will overwrite your current wallpaper; confirm to apply and return to the library.
-6. Images are applied immediately. Dynamic videos open the system live wallpaper preview; confirm it there.
-7. For the lock screen, the main button sets a still picture (the frame at the playhead for videos). If your phone does not confirm the change, fluxbg offers the system **Set as** sheet so you can pick Lock screen. **Try live video on lock screen** opens the live wallpaper preview instead.
+1. Install and open fluxbg.
+2. Tap **Add wallpaper**.
+3. Choose **Static** to select an image or **Dynamic** to select a video.
+4. Adjust the crop window to frame your wallpaper.
+5. For videos, use the timeline to select the portion you want to play.
+6. Preview the selected video range.
+7. Select **Home screen**, **Lock screen** or **Both** under Apply to.
+8. Apply your wallpaper and confirm the overwrite prompt.
 
-To change the file, crop or range later, open it from the library and apply it again.
+### Editing an existing wallpaper
+
+Open an item from My library to adjust its crop, video range or application settings again.
+
+### Library
+
+Your library contains added images and videos. Switch between Images and Videos, select an item to edit it, or hold an item to delete it.
+
+---
 
 ## Known limitations
 
-- Live lock screen support depends on your EMUI or HarmonyOS version. Huawei's Themes app may override third-party live wallpapers on the lock screen. Separate home and lock videos need Android 14 level support (HarmonyOS 4.2 and later); on older systems the lock screen uses the home screen settings.
-- HarmonyOS NEXT (5.0 and later) does not run Android APKs and is not supported.
-- Looping uses `MediaPlayer` seeking, so there may be a brief hitch at the loop point, especially with long keyframe intervals. Re-encoding the clip with frequent keyframes helps.
-- Very high-resolution or long videos use more battery and storage. Selected videos and images are copied into the app's private storage.
-- HTML-based animated backgrounds are not supported yet.
-- The APKs in `apks/` may be older than the current source code. Build from source for the latest changes.
+- Live lock screen support depends on the device's EMUI or HarmonyOS version.
+- Huawei Themes may override third-party live wallpapers on certain devices.
+- Separate home and lock screen video settings require system support at Android 14 level, including HarmonyOS 4.2 and later.
+- Older systems may use the home screen video settings for the lock screen.
+- Looping relies on MediaPlayer seeking, which may cause a brief hitch at loop boundaries.
+- High-resolution and long videos may consume more storage and battery.
+- HTML-based animated backgrounds are not supported.
+- HarmonyOS NEXT (5.0+) is not supported because it does not run Android APKs.
+
+---
 
 ## Project structure
 
-```
+```text
 app/src/main/java/com/me/fluxbg/
-  MainActivity.kt           Home screen: My library (Images / Videos), add, delete
-  EditorActivity.kt         Editor: preview, crop, timeline trim, apply actions
-  FluxDialog.kt             App-styled pop-ups (confirm, info, option sheet)
-  Images.kt                 Image decoding, EXIF rotation and cropping
-  Ui.kt                     Shared colors and view helpers
-  Thumbs.kt                 Cached previews and durations for the library
-  PreviewFrame.kt           Keeps the preview and crop overlay on the same rectangle
-  CropOverlayView.kt        Crop window: drag sides and corners, move, pinch
-  TrimBarView.kt            Scrollable timeline with thumbnails, trim handles and playhead
-  FluxWallpaperService.kt   Live wallpaper service (home / lock aware)
-  VideoRenderer.kt          OpenGL ES renderer for the cropped, trimmed video
-  Store.kt                  Per-screen settings storage and crop fitting
-apks/                       Prebuilt APKs (may not match the latest code)
+├── MainActivity.kt
+├── EditorActivity.kt
+├── FluxDialog.kt
+├── Images.kt
+├── Ui.kt
+├── Thumbs.kt
+├── PreviewFrame.kt
+├── CropOverlayView.kt
+├── TrimBarView.kt
+├── FluxWallpaperService.kt
+├── VideoRenderer.kt
+└── Store.kt
+
+apks/
 ```
 
 ---
 
-## 📜 License
+## License
 
-This application's source code is shared under the **PolyForm Noncommercial License 1.0.0**. 
+This project is licensed under the **PolyForm Noncommercial License 1.0.0**.
 
-* **Personal & Educational Use:** Free to use, modify, and explore. You must give credit to the original author.
-* **Commercial Use:** If you intend to use this code to earn revenue, build a commercial product, or use it within a business, you **must purchase a commercial license**.
+- Personal and educational use is permitted subject to the license terms and attribution requirements.
+- Commercial use requires a separate commercial license.
 
-For commercial licensing terms and pricing, please contact me at: `kurtislam100@gmail.com`
+For commercial licensing inquiries, contact:
+
+`kurtislam100@gmail.com`
 
 ---
 
-## 🙌 Acknowledgements
+## Acknowledgements
 
-Built with ❤️ by Kurtis.
+Built by [Kurtis Lam](https://github.com/Kurtis-Lam).
+
