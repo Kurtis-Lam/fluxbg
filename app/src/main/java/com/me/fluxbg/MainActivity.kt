@@ -1,20 +1,25 @@
 package com.me.fluxbg
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
@@ -38,6 +43,14 @@ class MainActivity : Activity() {
     private var importing = false
     private var tab = 1 // 0 = sets, 1 = images, 2 = videos
     private var tabChosen = false
+    private var updateDialog: AlertDialog? = null
+
+    companion object {
+        private var pendingUpdate: Updater.Release? = null
+        private var checkingUpdate = false
+        private var downloadingUpdate = false
+        private var lastUpToDateCheckMs = 0L
+    }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -97,6 +110,24 @@ class MainActivity : Activity() {
         grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(grid, ui.lp(-1, -2, 12))
 
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(4), ui.dp(18), ui.dp(4), 0)
+        }
+        footer.addView(
+            ui.label("fluxbg v${appVersion()}", 12f, Ui.MUTED),
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        footer.addView(
+            ui.label("Check for updates", 12f, Ui.A, true).apply {
+                setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6))
+                background = ui.ripple(ui.rounded(Ui.CARD, 10))
+                setOnClickListener { checkForUpdate(true) }
+            }
+        )
+        col.addView(footer, ui.lp(-1, -2, 8))
+
         setContentView(root)
     }
 
@@ -112,6 +143,19 @@ class MainActivity : Activity() {
             tabChosen = true
         }
         refresh()
+        val cached = pendingUpdate
+        if (cached != null && Updater.isUpdateRequired(appVersion(), cached.version)) {
+            showForcedUpdateDialog(cached)
+        } else {
+            pendingUpdate = null
+            checkForUpdate(false)
+        }
+    }
+
+    override fun onDestroy() {
+        updateDialog?.takeIf { it.isShowing }?.dismiss()
+        updateDialog = null
+        super.onDestroy()
     }
 
     // ---------------------------------------------------------------- library
@@ -425,5 +469,191 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    // --------------------------------------------------------- auto-updates
+
+    private fun appVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
+    } catch (_: Exception) {
+        "0.0.0"
+    }
+
+    private fun checkForUpdate(manual: Boolean) {
+        if (checkingUpdate || downloadingUpdate) return
+        if (!manual && System.currentTimeMillis() - lastUpToDateCheckMs < 30_000L) return
+        checkingUpdate = true
+        if (manual) ui.snack(this, "Checking GitHub releases…")
+        Thread {
+            var release: Updater.Release? = null
+            var error: String? = null
+            try {
+                release = Updater.fetchLatest()
+            } catch (e: Exception) {
+                error = e.message
+            }
+            runOnUiThread {
+                checkingUpdate = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val found = release
+                if (error != null || found == null) {
+                    if (manual) ui.snack(this, "Could not check for updates: ${error ?: "unknown error"}")
+                    return@runOnUiThread
+                }
+                if (Updater.isUpdateRequired(appVersion(), found.version)) {
+                    pendingUpdate = found
+                    showForcedUpdateDialog(found)
+                } else {
+                    pendingUpdate = null
+                    lastUpToDateCheckMs = System.currentTimeMillis()
+                    if (manual) ui.snack(this, "You're on the latest version (v${appVersion()})")
+                }
+            }
+        }.start()
+    }
+
+    private fun showForcedUpdateDialog(release: Updater.Release) {
+        if (isFinishing || isDestroyed) return
+        if (updateDialog?.isShowing == true) return
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Ui.CARD)
+            setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(18))
+        }
+        box.addView(ui.label("Update required", 18f, Ui.TEXT, true))
+        val sizeStr = Updater.formatBytes(release.sizeBytes)
+        val verLine = "v${appVersion()} → v${release.version}" + if (sizeStr.isNotEmpty()) "  ·  $sizeStr" else ""
+        box.addView(ui.label(verLine, 13f, Ui.A, true), ui.lp(-2, -2, 4))
+        box.addView(
+            ui.label("A newer version of fluxbg is available on GitHub Releases. Please update to continue.", 13f, Ui.MUTED),
+            ui.lp(-1, -2, 10)
+        )
+
+        if (release.notes.isNotEmpty()) {
+            val scroll = ScrollView(this).apply { background = ui.rounded(Ui.BG, 12) }
+            scroll.addView(ui.label(release.notes, 12f, Ui.MUTED).apply {
+                setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+            })
+            box.addView(scroll, ui.lp(-1, ui.dp(120), 12))
+        }
+
+        val status = ui.label("", 12f, Ui.MUTED).apply { visibility = View.GONE }
+        box.addView(status, ui.lp(-1, -2, 10))
+
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progressTintList = ColorStateList.valueOf(Ui.A)
+            progressBackgroundTintList = ColorStateList.valueOf(Ui.CARD2)
+            visibility = View.GONE
+        }
+        box.addView(progress, ui.lp(-1, -2, 6))
+
+        val hasApk = release.apkUrl.isNotEmpty()
+        val updateBtn = ui.button(if (hasApk) "Update now" else "Open GitHub Release", true)
+        box.addView(updateBtn, ui.lp(-1, -2, 14))
+
+        val browserBtn = ui.button("Open in browser", false).apply {
+            visibility = if (hasApk) View.GONE else View.VISIBLE
+            setOnClickListener { openUrl(release.pageUrl) }
+        }
+        if (hasApk) box.addView(browserBtn, ui.lp(-1, -2, 8))
+
+        updateBtn.setOnClickListener {
+            if (!hasApk) {
+                openUrl(release.pageUrl)
+                return@setOnClickListener
+            }
+            if (downloadingUpdate) return@setOnClickListener
+            if (!packageManager.canRequestPackageInstalls()) {
+                status.visibility = View.VISIBLE
+                status.setTextColor(Ui.A)
+                status.text = "Allow \"Install unknown apps\" for fluxbg, then tap Update now again."
+                try {
+                    startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    openUrl(release.pageUrl)
+                }
+                return@setOnClickListener
+            }
+            downloadingUpdate = true
+            updateBtn.isEnabled = false
+            updateBtn.text = "Downloading…"
+            status.visibility = View.VISIBLE
+            status.setTextColor(Ui.MUTED)
+            status.text = "Starting download…"
+            progress.visibility = View.VISIBLE
+            progress.isIndeterminate = release.sizeBytes <= 0
+            progress.progress = 0
+            val dest = File(ApkFileProvider.updatesDir(this), "fluxbg-v${release.version}.apk")
+            Thread {
+                try {
+                    Updater.downloadApk(release.apkUrl, dest) { pct, done, total ->
+                        runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
+                            if (pct >= 0) {
+                                progress.isIndeterminate = false
+                                progress.progress = pct
+                                status.text = "Downloading $pct% (${Updater.formatBytes(done)} / ${Updater.formatBytes(total)})"
+                            } else {
+                                progress.isIndeterminate = true
+                                status.text = "Downloading ${Updater.formatBytes(done)}…"
+                            }
+                        }
+                    }
+                    runOnUiThread {
+                        downloadingUpdate = false
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        updateBtn.isEnabled = true
+                        updateBtn.text = "Install update"
+                        progress.isIndeterminate = false
+                        progress.progress = 100
+                        status.setTextColor(Ui.A)
+                        status.text = "Download complete. Opening installer…"
+                        installApk(dest)
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        downloadingUpdate = false
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        updateBtn.isEnabled = true
+                        updateBtn.text = "Retry update"
+                        progress.visibility = View.GONE
+                        status.setTextColor(Ui.DANGER)
+                        status.text = "Download failed: ${e.message}"
+                        browserBtn.visibility = View.VISIBLE
+                    }
+                }
+            }.start()
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(box)
+            .setCancelable(false)
+            .create()
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.setOnKeyListener { _, keyCode, _ -> keyCode == KeyEvent.KEYCODE_BACK }
+        updateDialog = dialog
+        dialog.show()
+    }
+
+    private fun installApk(apk: File) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(ApkFileProvider.uriFor(apk), "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            ui.snack(this, "Could not start installer: ${e.message}")
+        }
+    }
+
+    private fun openUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) {
+            ui.snack(this, "Could not open browser: ${e.message}")
+        }
     }
 }
